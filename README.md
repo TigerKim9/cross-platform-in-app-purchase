@@ -1,6 +1,6 @@
-# Cross-Platform In-App Purchase Server
+# Cross-Platform In-App Purchase Server (Node.js)
 
-Apple App Store와 Google Play Store의 인앱 결제 영수증을 검증하는 통합 서버입니다.
+Apple App Store와 Google Play Store의 인앱 결제 영수증을 검증하는 Node.js 기반 서버입니다.
 
 ## 기능
 
@@ -15,10 +15,10 @@ Apple App Store와 Google Play Store의 인앱 결제 영수증을 검증하는 
 ## 기술 스택
 
 ### Backend
-- Java 17
-- Spring Boot 3.2.0
+- Node.js 18+
+- Express.js 4.x
+- TypeORM
 - PostgreSQL 16
-- Maven
 
 ### Frontend
 - React 18
@@ -33,24 +33,32 @@ Apple App Store와 Google Play Store의 인앱 결제 영수증을 검증하는 
 
 ```
 cross-platform-in-app-purchase/
-├── backend/                 # Spring Boot 백엔드
+├── backend/                    # Node.js 백엔드
 │   ├── src/
-│   │   └── main/
-│   │       ├── java/com/iap/
-│   │       │   ├── config/          # 설정 클래스
-│   │       │   ├── controller/      # REST 컨트롤러
-│   │       │   ├── service/         # 비즈니스 로직
-│   │       │   ├── model/           # JPA 엔티티
-│   │       │   ├── repository/      # JPA 리포지토리
-│   │       │   └── dto/             # 데이터 전송 객체
-│   │       └── resources/
-│   │           └── application.yml  # 애플리케이션 설정
-│   ├── pom.xml
-│   └── Dockerfile
-├── frontend/                # React 프론트엔드
+│   │   ├── app.js              # Express 서버 진입점
+│   │   ├── config/
+│   │   │   └── database.js     # TypeORM 설정
+│   │   ├── models/
+│   │   │   ├── Receipt.js      # 영수증 엔티티
+│   │   │   └── Subscription.js # 구독 엔티티
+│   │   ├── services/
+│   │   │   ├── appleVerificationService.js
+│   │   │   ├── googleVerificationService.js
+│   │   │   ├── receiptService.js
+│   │   │   └── subscriptionService.js
+│   │   ├── controllers/
+│   │   │   ├── receiptController.js
+│   │   │   └── subscriptionController.js
+│   │   └── routes/
+│   │       ├── receiptRoutes.js
+│   │       └── subscriptionRoutes.js
+│   ├── package.json
+│   ├── Dockerfile
+│   └── .env.example
+├── frontend/                   # React 프론트엔드
 │   ├── src/
-│   │   ├── components/      # React 컴포넌트
-│   │   ├── api/             # API 클라이언트
+│   │   ├── components/         # React 컴포넌트
+│   │   ├── api/                # API 클라이언트
 │   │   └── App.js
 │   ├── package.json
 │   ├── Dockerfile
@@ -64,7 +72,6 @@ cross-platform-in-app-purchase/
 ### 사전 요구사항
 
 - Docker & Docker Compose
-- (선택) Java 17, Maven (로컬 개발용)
 - (선택) Node.js 18+ (로컬 개발용)
 
 ### 설정
@@ -77,18 +84,11 @@ cd cross-platform-in-app-purchase
 
 2. 환경 변수 설정
 ```bash
-cp .env.example .env
+export APPLE_SHARED_SECRET=your-apple-shared-secret
+export GOOGLE_PACKAGE_NAME=com.your.app
 ```
 
-3. `.env` 파일을 편집하여 다음 값을 설정:
-```env
-APPLE_SHARED_SECRET=your-apple-shared-secret
-GOOGLE_PACKAGE_NAME=com.your.app
-```
-
-4. Google Service Account 키 파일 추가
-- Google Cloud Console에서 Service Account JSON 키를 생성
-- `config/google-service-account.json` 경로에 저장
+3. Google Service Account 키 파일 추가
 ```bash
 mkdir -p config
 # config/google-service-account.json 파일을 해당 위치에 복사
@@ -105,6 +105,7 @@ docker-compose up -d
 서비스 접속:
 - 프론트엔드 대시보드: http://localhost
 - 백엔드 API: http://localhost:8080
+- Health Check: http://localhost:8080/health
 - PostgreSQL: localhost:5432
 
 서비스 중지:
@@ -123,7 +124,10 @@ docker-compose down -v
 
 ```bash
 cd backend
-mvn spring-boot:run
+cp .env.example .env
+# .env 파일 수정
+npm install
+npm run dev
 ```
 
 #### 프론트엔드 실행
@@ -133,6 +137,21 @@ cd frontend
 npm install
 npm start
 ```
+
+## 환경 변수
+
+| 변수 | 설명 | 기본값 |
+|------|------|--------|
+| `DB_HOST` | PostgreSQL 호스트 | localhost |
+| `DB_PORT` | PostgreSQL 포트 | 5432 |
+| `DB_NAME` | 데이터베이스 이름 | iap_db |
+| `DB_USER` | 데이터베이스 사용자 | postgres |
+| `DB_PASSWORD` | 데이터베이스 비밀번호 | postgres |
+| `PORT` | 서버 포트 | 8080 |
+| `APPLE_SHARED_SECRET` | App Store Connect 공유 비밀키 | - |
+| `GOOGLE_SERVICE_ACCOUNT_KEY_PATH` | Google 서비스 계정 JSON 경로 | /config/google-service-account.json |
+| `GOOGLE_PACKAGE_NAME` | Android 패키지 이름 | - |
+| `CORS_ALLOWED_ORIGINS` | 허용할 CORS 오리진 | http://localhost:3000 |
 
 ## API 엔드포인트
 
@@ -172,8 +191,8 @@ Google 영수증 검증 요청 예시:
     "transactionId": "1000000123456789",
     "productId": "com.example.product",
     "platform": "APPLE",
-    "purchaseDate": "2024-01-15T10:30:00",
-    "expirationDate": "2024-02-15T10:30:00",
+    "purchaseDate": "2024-01-15T10:30:00.000Z",
+    "expirationDate": "2024-02-15T10:30:00.000Z",
     "isSubscription": true,
     "autoRenewing": true
   }
@@ -239,9 +258,9 @@ Google 영수증 검증 요청 예시:
 1. App Store Connect에서 Shared Secret 생성:
    - App Store Connect > 앱 > 앱 내 구입 > 공유 암호
 
-2. `.env` 파일에 Shared Secret 설정:
-```env
-APPLE_SHARED_SECRET=your-shared-secret
+2. 환경 변수에 Shared Secret 설정:
+```bash
+export APPLE_SHARED_SECRET=your-shared-secret
 ```
 
 ### Google Play Store
@@ -254,25 +273,9 @@ APPLE_SHARED_SECRET=your-shared-secret
 
 3. Service Account JSON 키를 `config/google-service-account.json`에 저장
 
-4. `.env` 파일에 패키지명 설정:
-```env
-GOOGLE_PACKAGE_NAME=com.your.app
-```
-
-## 개발
-
-### 백엔드 테스트
-
+4. 환경 변수에 패키지명 설정:
 ```bash
-cd backend
-mvn test
-```
-
-### 프론트엔드 빌드
-
-```bash
-cd frontend
-npm run build
+export GOOGLE_PACKAGE_NAME=com.your.app
 ```
 
 ## 주요 기능 설명
@@ -294,6 +297,15 @@ npm run build
 - 영수증 목록 및 필터링
 - 구독 관리
 - 영수증 실시간 검증
+
+## 브랜치 구조
+
+이 레포지토리는 브랜치별로 다른 언어 버전의 서버를 제공합니다:
+
+| 브랜치 | 언어 | 설명 |
+|--------|------|------|
+| `main` | Java | Spring Boot 3.2.0 버전 |
+| 현재 브랜치 | Node.js | Express.js 버전 |
 
 ## 보안 고려사항
 
