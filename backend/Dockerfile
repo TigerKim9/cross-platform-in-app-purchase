@@ -1,19 +1,18 @@
-FROM maven:3.9-eclipse-temurin-17 AS build
+FROM node:18-alpine
 
 WORKDIR /app
 
-COPY pom.xml .
-RUN mvn dependency:go-offline
+# Copy package files
+COPY package*.json ./
 
+# Install dependencies
+RUN npm install --production
+
+# Copy source code
 COPY src ./src
-RUN mvn clean package -DskipTests
 
-FROM eclipse-temurin:17-jre-alpine
-
-WORKDIR /app
-
-COPY --from=build /app/target/*.jar app.jar
-
+# Expose port
 EXPOSE 8080
 
-ENTRYPOINT ["java", "-jar", "app.jar"]
+# Start the application
+CMD ["npm", "start"]
